@@ -451,6 +451,17 @@ module.exports = async (req, res) => {
       // The Regional's counts and the wave totals both quote this property, so
       // neither is right until they are worked out again.
       const regional = rmSlug ? await recomputeRegional(waveId, rmSlug) : null;
+
+      // Taking away someone's last property would otherwise leave them in the
+      // picker for ever, offering nothing to review. Only when this delete is
+      // what emptied them -- a Regional who was already empty is left alone,
+      // because that is a different problem and not this call's to decide.
+      let regionalRemoved = false;
+      if (rmSlug && regional && (regional.total || 0) === 0) {
+        await regCol(waveId).doc(rmSlug).delete();
+        regionalRemoved = true;
+      }
+
       await recomputeWave(waveId);
 
       return json(res, 200, {
@@ -459,6 +470,7 @@ module.exports = async (req, res) => {
         rmName: fields.rmName || '',
         hadConfirmation,
         confirmedBy: hadConfirmation ? (prop.verifiedBy || '') : '',
+        regionalRemoved,
         regional
       });
     }

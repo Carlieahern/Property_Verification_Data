@@ -1104,6 +1104,11 @@ $('#editSel').addEventListener('change', function(){
               $('#editMsg').innerHTML='';
               $('#editMsg').appendChild(el('div',{ class:'banner good',
                 text:'Deleted “' + r.deleted + '”' + (r.rmName ? ' from ' + r.rmName + '’s list.' : '.') }));
+              if (r.regionalRemoved) {
+                $('#editMsg').appendChild(el('div',{ class:'banner info',
+                  text:'That was ' + (r.rmName ? r.rmName + '’s' : 'their') + ' last property, so they ' +
+                       'no longer appear in the Regional list. Importing a property for them puts them back.' }));
+              }
               return loadEditList({ keepMessage:true }).then(loadDash);
             })
             .catch(function(e){
