@@ -52,9 +52,13 @@ module.exports = async (req, res) => {
     // The name is a system column, so it is not in the editable set. Held
     // separately rather than written into the sheet value, so a part-finished
     // property does not export as though somebody had completed it.
-    const draftBy = Object.prototype.hasOwnProperty.call(incoming, 'completedBy')
-      ? String(incoming.completedBy == null ? '' : incoming.completedBy).trim().slice(0, 120)
-      : null;
+    // The page sends it both as the field and as personName; take whichever
+    // carries it, so the box is still filled in when they come back.
+    const draftBy = personName
+      ? personName.slice(0, 120)
+      : (Object.prototype.hasOwnProperty.call(incoming, 'completedBy')
+          ? String(incoming.completedBy == null ? '' : incoming.completedBy).trim().slice(0, 120)
+          : null);
 
     // A known tracking number is never an acceptable answer, whoever types it.
     const tracking = [];
