@@ -18,6 +18,10 @@ function viewOf(p, wave) {
     missing: missingFields(fields),
     verifiedAt: p.verifiedAt || null,
     verifiedBy: p.verifiedBy || null,
+    // What the reviewer had already ticked when they last saved, so picking a
+    // part-finished property back up does not start from scratch.
+    checked: p.checked || null,
+    draftCompletedBy: p.draftCompletedBy || '',
     updatedAt: p.updatedAt || null
   };
 }

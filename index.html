@@ -571,13 +571,49 @@ function missingOf(fields){
 }
 
 // ---------- per-line state ----------
+// Lines ticked in an earlier sitting come back ticked. A line is only restored
+// where the value is still the one that was ticked -- if it changed since, it
+// has to be looked at again, which is the whole point of ticking it.
+function rowsFor(p){
+  var m = rows[p.id];
+  if (m) return m;
+  m = rows[p.id] = {};
+  var saved = p.checked;
+  if (saved) {
+    var onFile = p.fields || {};
+    FIELDS.forEach(function(f){
+      var c = saved[f.key];
+      if (!c) return;
+      var now = effective(onFile, f);
+      if (String(c.v == null ? '' : c.v) !== String(now == null ? '' : now)) return;
+      m[f.key] = c.s === 'editing' ? 'editing' : 'confirmed';
+    });
+  }
+  return m;
+}
+
 function rowState(p, f){
-  var m = rows[p.id] || (rows[p.id] = {});
+  var m = rowsFor(p);
   if (m[f.key]) return m[f.key];
   // Blank on file means there is nothing to verify -- go straight to entry.
   return isBlank(effective(p.fields || {}, f)) ? 'editing' : 'idle';
 }
-function setRowState(p, f, v){ (rows[p.id] || (rows[p.id] = {}))[f.key] = v; }
+function setRowState(p, f, v){ rowsFor(p)[f.key] = v; }
+
+// What to send back with a save: every line already dealt with, each against
+// the value it was dealt with at.
+function checkedSnapshot(p, live){
+  var out = {};
+  checkableFields(live).forEach(function(f){
+    if (!rowSettled(p, live, f)) return;
+    var v = effective(live, f);
+    out[f.key] = {
+      v: String(v == null ? '' : v),
+      s: rowState(p, f) === 'confirmed' ? 'confirmed' : 'editing'
+    };
+  });
+  return out;
+}
 
 function rowSettled(p, live, f){
   var st = rowState(p, f);
@@ -604,7 +640,9 @@ function completedByOf(p, live){
   if (!live.__cbSeeded) {
     live.__cbSeeded = true;
     if (!String(live.completedBy || '').trim()) {
-      live.completedBy = (p.fields && p.fields.completedBy) || '';
+      // The name typed before a "Save for later" is held off the sheet, so fall
+      // back to it -- otherwise the one box they did fill in comes back empty.
+      live.completedBy = (p.fields && p.fields.completedBy) || p.draftCompletedBy || '';
     }
   }
   return String(live.completedBy || '').trim();
@@ -1714,7 +1752,8 @@ function submit(p, btn, verify){
     body: JSON.stringify({
       waveId: p.waveId, propertyId: p.id,
       fields: live, verify: !!verify,
-      personName: String(live.completedBy || '').trim()
+      personName: String(live.completedBy || '').trim(),
+      checked: checkedSnapshot(p, live)
     })
   }).then(function(d){
     var idx = state.props.findIndex(function(x){ return x.id === p.id && x.waveId === p.waveId; });

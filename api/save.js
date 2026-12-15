@@ -49,6 +49,13 @@ module.exports = async (req, res) => {
       after[key] = v == null ? '' : String(v).trim();
     }
 
+    // The name is a system column, so it is not in the editable set. Held
+    // separately rather than written into the sheet value, so a part-finished
+    // property does not export as though somebody had completed it.
+    const draftBy = Object.prototype.hasOwnProperty.call(incoming, 'completedBy')
+      ? String(incoming.completedBy == null ? '' : incoming.completedBy).trim().slice(0, 120)
+      : null;
+
     // A known tracking number is never an acceptable answer, whoever types it.
     const tracking = [];
     for (const f of FIELDS) {
@@ -105,6 +112,34 @@ module.exports = async (req, res) => {
       updatedBy: personName || prop.updatedBy || null
     };
 
+    // Which lines the reviewer has already dealt with, so a property picked up
+    // again opens where they left it instead of asking them to check everything
+    // a second time. Each line carries the value it was ticked against: if that
+    // value changes afterwards the tick does not come back, because what they
+    // agreed to is no longer what is on file.
+    //
+    // Display state only. It never decides whether a property counts as
+    // confirmed -- missingFields and computeStatus do that, from the values.
+    if (verify) {
+      update.checked = {};
+      update.draftCompletedBy = '';
+    } else {
+      if (draftBy !== null) update.draftCompletedBy = draftBy;
+      const sent = (body.checked && typeof body.checked === 'object') ? body.checked : null;
+      if (sent) {
+        const checked = {};
+        for (const f of FIELDS) {
+          const c = sent[f.key];
+          if (!c || typeof c !== 'object') continue;
+          checked[f.key] = {
+            v: String(c.v == null ? '' : c.v).slice(0, 600),
+            s: c.s === 'editing' ? 'editing' : 'confirmed'
+          };
+        }
+        update.checked = checked;
+      }
+    }
+
     if (verify) {
       update.verified = true;
       update.verifiedAt = now;
@@ -146,6 +181,8 @@ module.exports = async (req, res) => {
         missing: missingFields(merged.fields),
         verifiedAt: merged.verifiedAt || null,
         verifiedBy: merged.verifiedBy || null,
+        checked: merged.checked || null,
+        draftCompletedBy: merged.draftCompletedBy || '',
         updatedAt: now,
         changeCount: (merged.history || []).length
       },
